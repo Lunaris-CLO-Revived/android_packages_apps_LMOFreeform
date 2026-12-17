@@ -6,6 +6,7 @@ import android.view.InputEvent;
 import android.view.Surface;
 import android.os.IBinder;
 import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
+import com.libremobileos.freeform.ILMOFreeformShellController;
 
 /** {@hide} */
 @PermissionManuallyEnforced
@@ -23,4 +24,5 @@ interface ILMOFreeformUIService {
     void resizeFreeform(IBinder appToken, int width, int height, int densityDpi) = 3;
     void releaseFreeform(IBinder appToken) = 4;
     boolean ping() = 5;
+    void registerShellController(ILMOFreeformShellController controller) = 6;
 }

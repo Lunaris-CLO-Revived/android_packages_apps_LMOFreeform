@@ -4,6 +4,7 @@ import static android.content.Context.CONTEXT_IGNORE_SECURITY;
 import static android.content.Context.CONTEXT_INCLUDE_CODE;
 import static android.os.Process.SYSTEM_UID;
 
+import android.Manifest;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.hardware.display.DisplayManagerInternal;
@@ -22,6 +23,7 @@ import java.util.Map;
 import com.android.server.ServiceThread;
 
 import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
+import com.libremobileos.freeform.ILMOFreeformShellController;
 import com.libremobileos.freeform.ILMOFreeformUIService;
 import com.libremobileos.freeform.server.ui.FreeformWindowManager;
 
@@ -36,6 +38,9 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
     // private Handler uiHandler = null;
     // Keep freeform UI work off the system_server main looper.
     private Handler handler = null;
+    private final Object shellLock = new Object();
+    private ILMOFreeformShellController shellController = null;
+    private IBinder.DeathRecipient shellDeathRecipient = null;
 
     public LMOFreeformUIService(Context context, DisplayManagerInternal displayManager, LMOFreeformService lmoFreeformService) {
         if (null == context || null == displayManager || null == lmoFreeformService) return;
@@ -70,6 +75,17 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
             throw new SecurityException("Caller must be system");
         }
         Slog.d(TAG, "startAppInLMOFreeform: " + packageName + "/" + activityName + ", taskId=" + taskId);
+        final ILMOFreeformShellController controller = getShellController();
+        if (controller != null) {
+            try {
+                controller.startAppInFreeform(packageName, activityName, userId, taskId,
+                        pendingIntent, width, height, densityDpi);
+                return;
+            } catch (RemoteException e) {
+                Slog.w(TAG, "Shell freeform controller is gone, using a virtual display", e);
+                clearShellController(controller);
+            }
+        }
         handler.post(() -> FreeformWindowManager.addWindow(
                 handler, systemContext,
                 packageName, activityName, userId, taskId, pendingIntent,
@@ -81,7 +97,56 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
         if (Binder.getCallingUid() != SYSTEM_UID) {
             throw new SecurityException("Caller must be system");
         }
+        final ILMOFreeformShellController controller = getShellController();
+        if (controller != null) {
+            try {
+                controller.removeFreeform(freeformId);
+            } catch (RemoteException e) {
+                clearShellController(controller);
+            }
+        }
         handler.post(() -> FreeformWindowManager.closeWindow(freeformId));
+    }
+
+    @Override
+    public void registerShellController(ILMOFreeformShellController controller) {
+        systemContext.enforceCallingPermission(Manifest.permission.MANAGE_ACTIVITY_TASKS,
+                "registerShellController");
+        if (controller == null) return;
+        final IBinder binder = controller.asBinder();
+        final IBinder.DeathRecipient recipient = () -> clearShellController(controller);
+        try {
+            binder.linkToDeath(recipient, 0);
+        } catch (RemoteException e) {
+            return;
+        }
+        synchronized (shellLock) {
+            if (shellController != null && shellDeathRecipient != null) {
+                shellController.asBinder().unlinkToDeath(shellDeathRecipient, 0);
+            }
+            shellController = controller;
+            shellDeathRecipient = recipient;
+        }
+        Slog.i(TAG, "Freeform windows are now handled by the shell");
+    }
+
+    private ILMOFreeformShellController getShellController() {
+        synchronized (shellLock) {
+            return shellController;
+        }
+    }
+
+    private void clearShellController(ILMOFreeformShellController controller) {
+        synchronized (shellLock) {
+            if (shellController == null || shellController.asBinder() != controller.asBinder()) {
+                return;
+            }
+            if (shellDeathRecipient != null) {
+                shellController.asBinder().unlinkToDeath(shellDeathRecipient, 0);
+            }
+            shellController = null;
+            shellDeathRecipient = null;
+        }
     }
 
     @Override
