@@ -34,6 +34,8 @@
     <string name="sidebar_position_label">Slider position</string>
     <string name="sidebar_left">Left</string>
     <string name="sidebar_right">Right</string>
+    <string name="sidebar_lock_position_title">Lock slider position</string>
+    <string name="sidebar_lock_position_summary">Prevent the slider from being moved by long-pressing and dragging it</string>
 
     <!-- Layout settings -->
     <plurals name="sidebar_columns_value">

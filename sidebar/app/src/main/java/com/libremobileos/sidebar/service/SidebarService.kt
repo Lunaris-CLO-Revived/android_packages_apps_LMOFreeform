@@ -40,6 +40,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     private var showSideline = false
     private var isShowingSidebar = false
     private var isShowingSideline = false
+    private var isMovingSideline = false
     private var sidelinePositionX = 0
     private var sidelinePositionY = 0
     private var screenWidth = 0
@@ -132,6 +133,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
         //是否展示侧边条
         const val SIDELINE = "sideline"
+        const val SIDELINE_POSITION_LOCKED = "sideline_position_locked"
         const val SIDELINE_POSITION_X = "sideline_position_x"
         const val SIDELINE_POSITION_Y_PORTRAIT = "sideline_position_y_portrait"
         const val SIDELINE_POSITION_Y_LANDSCAPE = "sideline_position_y_landscape"
@@ -291,7 +293,14 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun beginMoveSideline() {
+        if (sharedPrefs.getBoolean(SIDELINE_POSITION_LOCKED, false)) {
+            logger.d("beginMoveSideline: position is locked, ignoring")
+            // May be stale if the view was removed in the middle of a drag
+            isMovingSideline = false
+            return
+        }
         logger.d("beginMoveSideline")
+        isMovingSideline = true
         layoutParams.apply {
             width = SIDELINE_MOVE_WIDTH
         }
@@ -305,6 +314,7 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
      * @param positionY 触摸的y轴绝对位置
      */
     override fun moveSideline(xChanged: Int, yChanged: Int, positionX: Int, positionY: Int) {
+        if (!isMovingSideline) return
         logger.d("moveSideline xChanged=$xChanged yChanged=$yChanged x=$positionX y=$positionY")
         sidelinePositionX = if (positionX > screenWidth / 2) 1 else -1
         layoutParams.apply {
@@ -315,7 +325,10 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
     }
 
     override fun endMoveSideline() {
+        // Called on every touch release, even if the sideline was never dragged
+        if (!isMovingSideline) return
         logger.d("endMoveSideline")
+        isMovingSideline = false
         layoutParams.apply {
             width = getSliderWidth()
             y = constrainY(y)

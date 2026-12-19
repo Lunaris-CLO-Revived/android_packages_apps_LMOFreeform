@@ -35,6 +35,7 @@ fun SidebarCustomizationSettingsPage(
     var sliderLength by remember { mutableStateOf(sharedPrefs.getInt("slider_length", 200)) }
     var sliderWidth by remember { mutableStateOf(sharedPrefs.getInt("slider_width", 100)) }
     var position by remember { mutableStateOf(sharedPrefs.getInt("sideline_position_x", 1)) }
+    var positionLocked by remember { mutableStateOf(sharedPrefs.getBoolean("sideline_position_locked", false)) }
     var columnCount by remember { mutableStateOf(sharedPrefs.getInt("sidebar_columns", 1)) }
     var iconSize by remember { mutableStateOf(sharedPrefs.getInt("sidebar_icon_size", 40)) }
     var iconPadding by remember { mutableStateOf(sharedPrefs.getInt("sidebar_icon_padding", 7)) }
@@ -154,6 +155,32 @@ fun SidebarCustomizationSettingsPage(
                                     label = { Text(stringResource(R.string.sidebar_right)) },
                                     selected = position == 1
                                 )
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
+                            // Lock Position Toggle
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Switch(
+                                    checked = positionLocked,
+                                    onCheckedChange = {
+                                        positionLocked = it
+                                        sharedPrefs.edit().putBoolean("sideline_position_locked", positionLocked).apply()
+                                        onSettingChanged()
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(text = stringResource(R.string.sidebar_lock_position_title))
+                                    Text(
+                                        text = stringResource(R.string.sidebar_lock_position_summary),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -497,6 +524,7 @@ fun SidebarCustomizationSettingsPage(
                             sliderLength = 200
                             sliderWidth = 100
                             position = 1
+                            positionLocked = false
                             columnCount = 1
                             iconSize = 40
                             iconPadding = 7
@@ -515,6 +543,7 @@ fun SidebarCustomizationSettingsPage(
                                 .putInt("slider_length", sliderLength)
                                 .putInt("slider_width", sliderWidth)
                                 .putInt("sideline_position_x", position)
+                                .putBoolean("sideline_position_locked", positionLocked)
                                 .putInt("sidebar_columns", columnCount)
                                 .putInt("sidebar_icon_size", iconSize)
                                 .putInt("sidebar_icon_padding", iconPadding)
