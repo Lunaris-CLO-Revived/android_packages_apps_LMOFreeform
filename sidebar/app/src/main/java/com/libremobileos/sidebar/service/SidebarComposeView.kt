@@ -50,6 +50,7 @@ import com.libremobileos.sidebar.bean.AppInfo
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
     launchApp: (AppInfo) -> Unit,
+    launchAppInFreeform: (AppInfo) -> Unit,
     closeSidebar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -108,6 +109,7 @@ fun SidebarComposeView(
                         iconPadding = iconPadding,
                         viewModel = viewModel,
                         launchApp = launchApp,
+                        launchAppInFreeform = launchAppInFreeform,
                         closeSidebar = closeSidebar,
                         onLongPressed = { popup -> activePopup = popup }
                     )
@@ -139,6 +141,7 @@ fun SidebarComposeView(
                         iconPadding = iconPadding,
                         viewModel = viewModel,
                         launchApp = launchApp,
+                        launchAppInFreeform = launchAppInFreeform,
                         closeSidebar = closeSidebar,
                         onLongPressed = { popup -> activePopup = popup }
                     )
@@ -153,7 +156,7 @@ fun SidebarComposeView(
             bubbleSupported = bubbleSupported,
             onDismiss = { activePopup = null },
             onLaunchFreeform = {
-                launchApp(popup.appInfo)
+                launchAppInFreeform(popup.appInfo)
                 activePopup = null
                 closeSidebar()
             },
@@ -168,7 +171,7 @@ fun SidebarComposeView(
                 closeSidebar()
             },
             onLaunchBubble = {
-                viewModel.launchAsBubble(popup.appInfo.packageName, popup.appInfo.activityName)
+                viewModel.launchAsBubble(popup.appInfo)
                 activePopup = null
                 closeSidebar()
             }
@@ -188,6 +191,7 @@ private fun SidebarItemView(
     iconPadding: Int,
     viewModel: ServiceViewModel,
     launchApp: (AppInfo) -> Unit,
+    launchAppInFreeform: (AppInfo) -> Unit,
     closeSidebar: () -> Unit,
     onLongPressed: (PopupState) -> Unit
 ) {
@@ -203,7 +207,7 @@ private fun SidebarItemView(
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .size((iconSize - 4).dp)
-                        .clickable { launchApp(item.appInfo) }
+                        .clickable { launchAppInFreeform(item.appInfo) }
                 )
             }
             is SidebarItem.App -> {

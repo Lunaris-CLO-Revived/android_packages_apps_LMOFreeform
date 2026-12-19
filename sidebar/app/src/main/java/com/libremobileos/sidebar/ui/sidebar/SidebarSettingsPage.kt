@@ -30,6 +30,7 @@ import com.android.settingslib.spa.widget.preference.PreferenceModel
 import com.android.settingslib.spa.widget.preference.SwitchPreference
 import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
 import com.android.settingslib.spa.widget.scaffold.SettingsScaffold
+import com.libremobileos.sidebar.utils.BubbleHelper
 import com.libremobileos.sidebar.utils.toKey
 import com.android.settingslib.spa.widget.ui.Category
 import com.libremobileos.sidebar.R
@@ -99,7 +100,24 @@ fun SidebarSettingsPage(
                 }
             )
 
-            FreeformControlModePreference(
+            if (viewModel.isLaunchModeConfigurable) {
+                ModePreference(
+                    title = stringResource(R.string.sidebar_launch_mode),
+                    options = listOf(
+                        BubbleHelper.LAUNCH_MODE_FREEFORM to stringResource(R.string.sidebar_launch_freeform),
+                        BubbleHelper.LAUNCH_MODE_BUBBLE to stringResource(R.string.sidebar_launch_bubble)
+                    ),
+                    mode = viewModel.getLaunchMode(),
+                    onModeChange = { viewModel.setLaunchMode(it) }
+                )
+            }
+
+            ModePreference(
+                title = stringResource(R.string.sidebar_freeform_control_mode),
+                options = listOf(
+                    FREEFORM_GESTURE_MODE to stringResource(R.string.sidebar_freeform_control_gesture),
+                    FREEFORM_BUTTON_MODE to stringResource(R.string.sidebar_freeform_control_button)
+                ),
                 mode = viewModel.getFreeformControlMode(),
                 onModeChange = viewModel::setFreeformControlMode
             )
@@ -135,25 +153,20 @@ fun SidebarSettingsPage(
 }
 
 @Composable
-fun FreeformControlModePreference(
+fun ModePreference(
+    title: String,
+    options: List<Pair<String, String>>,
     mode: String,
     onModeChange: (String) -> Unit
 ) {
     var selectedMode by rememberSaveable { mutableStateOf(mode) }
     var showDialog by remember { mutableStateOf(false) }
-    val title = stringResource(R.string.sidebar_freeform_control_mode)
-    val gestureLabel = stringResource(R.string.sidebar_freeform_control_gesture)
-    val buttonLabel = stringResource(R.string.sidebar_freeform_control_button)
-    val options = listOf(
-        FREEFORM_GESTURE_MODE to gestureLabel,
-        FREEFORM_BUTTON_MODE to buttonLabel
-    )
     Preference(
         model = object : PreferenceModel {
             override val title = title
             override val summary = {
                 options.firstOrNull { it.first.equals(selectedMode, ignoreCase = true) }?.second
-                    ?: gestureLabel
+                    ?: options.first().second
             }
             override val onClick = { showDialog = true }
         }

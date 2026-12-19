@@ -60,8 +60,8 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     val isBubbleSupported: Boolean
         get() = BubbleHelper.isSupported()
 
-    fun launchAsBubble(packageName: String, activityName: String) {
-        BubbleHelper.launchAsBubble(packageName, activityName)
+    fun launchAsBubble(appInfo: AppInfo) {
+        BubbleHelper.launchAsBubble(appInfo)
     }
 
     private val predictedAppList = MutableStateFlow<List<AppInfo>>(emptyList())

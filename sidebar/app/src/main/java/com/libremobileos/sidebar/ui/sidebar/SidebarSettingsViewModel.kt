@@ -32,6 +32,7 @@ import com.libremobileos.sidebar.service.ServiceViewModel.Companion.MAX_PREDICTE
 import com.libremobileos.sidebar.service.ServiceViewModel.Companion.PREDICTION_UI_SURFACE
 import com.libremobileos.sidebar.service.SidebarService
 import com.libremobileos.sidebar.service.SidebarMonitorService
+import com.libremobileos.sidebar.utils.BubbleHelper
 import com.libremobileos.sidebar.utils.Logger
 import com.libremobileos.sidebar.utils.appKey
 import com.libremobileos.sidebar.utils.getSidebarFilteredUsers
@@ -224,6 +225,17 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
     fun setAutoEnableSelectedAppsEnabled(enabled: Boolean) =
         sp.edit {
             putBoolean(SidebarMonitorService.KEY_AUTO_ENABLE_SELECTED_APPS, enabled)
+        }
+
+    val isLaunchModeConfigurable: Boolean
+        get() = isEnabled && BubbleHelper.isSupported()
+
+    fun getLaunchMode(): String =
+        sp.getString(BubbleHelper.KEY_LAUNCH_MODE, null) ?: BubbleHelper.LAUNCH_MODE_FREEFORM
+
+    fun setLaunchMode(mode: String) =
+        sp.edit {
+            putString(BubbleHelper.KEY_LAUNCH_MODE, mode)
         }
 
     fun getFreeformControlMode(): String =

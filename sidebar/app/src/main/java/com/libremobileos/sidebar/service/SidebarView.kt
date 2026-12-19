@@ -29,6 +29,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
+import com.libremobileos.sidebar.utils.BubbleHelper
 import com.libremobileos.sidebar.utils.Logger
 import kotlin.math.roundToInt
 
@@ -93,7 +94,8 @@ class SidebarView(
                 SidebarTheme {
                     SidebarComposeView(
                         viewModel = viewModel,
-                        launchApp = { launchAppInFreeform(it) },
+                        launchApp = { launchApp(it) },
+                        launchAppInFreeform = { launchAppInFreeform(it) },
                         closeSidebar = { removeView() },
                         modifier = Modifier
                             .fillMaxHeight()
@@ -105,6 +107,14 @@ class SidebarView(
             setViewTreeLifecycleOwner(this@SidebarView)
             setViewTreeSavedStateRegistryOwner(this@SidebarView)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        }
+    }
+
+    private fun launchApp(appInfo: AppInfo) {
+        if (BubbleHelper.launchIfPreferred(context, appInfo)) {
+            removeView()
+        } else {
+            launchAppInFreeform(appInfo)
         }
     }
 

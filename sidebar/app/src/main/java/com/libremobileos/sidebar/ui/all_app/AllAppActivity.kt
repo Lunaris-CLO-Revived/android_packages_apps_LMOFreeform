@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
+import com.libremobileos.sidebar.utils.BubbleHelper
 import com.libremobileos.sidebar.utils.Logger
 
 /**
@@ -46,6 +47,10 @@ class AllAppActivity: ComponentActivity() {
     }
 
     private fun onClick(appInfo: AppInfo) {
+        if (BubbleHelper.launchIfPreferred(this, appInfo)) {
+            finish()
+            return
+        }
         val intent = Intent(ACTION).apply {
             setPackage(PACKAGE)
             putExtra("packageName", appInfo.packageName)
