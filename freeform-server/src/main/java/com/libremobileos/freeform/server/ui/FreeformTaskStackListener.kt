@@ -5,7 +5,6 @@ import android.app.ITaskStackListener
 import android.content.ComponentName
 import android.content.pm.ActivityInfo
 import android.view.Display
-import android.window.TaskSnapshot
 import com.libremobileos.freeform.server.Debug.dlog
 import kotlin.math.max
 import kotlin.math.min
@@ -98,10 +97,6 @@ class FreeformTaskStackListener(
         }
     }
 
-    override fun onActivityRequestedOrientationChanged(taskId: Int, requestedOrientation: Int) {
-
-    }
-
     override fun onTaskRemovalStarted(taskInfo: ActivityManager.RunningTaskInfo?) {
         val displayId = taskInfo?.displayId ?: return
         if (this.displayId == displayId) {
@@ -112,10 +107,6 @@ class FreeformTaskStackListener(
     }
 
     override fun onTaskProfileLocked(taskInfo: ActivityManager.RunningTaskInfo, userId: Int) {
-
-    }
-
-    override fun onTaskSnapshotChanged(taskId: Int, snapshot: TaskSnapshot) {
 
     }
 
@@ -149,7 +140,7 @@ class FreeformTaskStackListener(
 
     }
 
-    override fun onTaskRequestedOrientationChanged(taskId: Int, requestedOrientation: Int) {
+    override fun onActivityRequestedOrientationChanged(taskId: Int, requestedOrientation: Int) {
         if (taskId != this.taskId) return
         val landscape = when {
             ActivityInfo.isFixedOrientationLandscape(requestedOrientation) -> true
@@ -182,10 +173,6 @@ class FreeformTaskStackListener(
     }
 
     override fun onLockTaskModeChanged(mode: Int) {
-
-    }
-
-    override fun onTaskSnapshotInvalidated(taskId: Int) {
 
     }
 }
