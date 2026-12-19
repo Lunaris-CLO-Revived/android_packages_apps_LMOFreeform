@@ -7,6 +7,7 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Message;
+import android.os.Process;
 import android.os.RemoteException;
 import android.util.ArrayMap;
 import android.util.Slog;
@@ -18,6 +19,7 @@ import android.view.SurfaceControl;
 import java.io.PrintWriter;
 
 import com.android.server.display.feature.DisplayManagerFlags;
+import com.android.server.display.utils.DebugTransactionDetails;
 import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
 
 public class LMOFreeformDisplayAdapter extends DisplayAdapter {
@@ -75,7 +77,7 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
             FreeformFlags flags = new FreeformFlags(secure, ownContentOnly, shouldShowSystemDecorations);
             String uniqueId = UNIQUE_ID_PREFIX + name;
             IBinder displayToken = DisplayControl.createVirtualDisplay(name, flags.mSecure,
-                    false, uniqueId, refreshRate);
+                    false, uniqueId, Process.myUid(), refreshRate);
             if (displayToken == null) {
                 if (surface != null) surface.release();
                 mHandler.post(() -> notifyDisplayReady(callback, Display.INVALID_DISPLAY));
@@ -220,9 +222,10 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
         }
 
         @Override
-        public void configureDisplaySizeLocked(SurfaceControl.Transaction t) {
+        public void configureDisplaySizeLocked(SurfaceControl.Transaction t,
+                DebugTransactionDetails debugTransactionDetails) {
             if ((mPendingChanges & PENDING_RESIZE) != 0) {
-                setDisplaySizeLocked(t, mWidth, mHeight);
+                setDisplaySizeLocked(t, mWidth, mHeight, debugTransactionDetails);
                 mPendingChanges &= ~PENDING_RESIZE;
             }
         }
