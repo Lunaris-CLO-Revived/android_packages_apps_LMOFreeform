@@ -41,7 +41,7 @@ fun SidebarCustomizationSettingsPage(
     var iconPadding by remember { mutableStateOf(sharedPrefs.getInt("sidebar_icon_padding", 7)) }
     var columnSpacing by remember { mutableStateOf(sharedPrefs.getInt("sidebar_column_spacing", 4)) }
     var cornerRadius by remember { mutableStateOf(sharedPrefs.getFloat("sidebar_corner_radius", 24f)) }
-    var backgroundTransparency by remember { mutableStateOf(sharedPrefs.getFloat("sidebar_background_transparency", 0.80f)) }
+    var backgroundTransparency by remember { mutableStateOf(sharedPrefs.getFloat("sidebar_background_transparency", 1.0f)) }
     var showShadow by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_show_shadow", true)) }
     var tapToOpen by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_tap_to_open", false)) }
     var swipeToOpen by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_swipe_to_open", true)) }
@@ -530,7 +530,7 @@ fun SidebarCustomizationSettingsPage(
                             iconPadding = 7
                             columnSpacing = 4
                             cornerRadius = 24f
-                            backgroundTransparency = 0.80f
+                            backgroundTransparency = 1.0f
                             showShadow = true
                             tapToOpen = false
                             swipeToOpen = true

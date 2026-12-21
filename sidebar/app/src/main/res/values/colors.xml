@@ -10,4 +10,5 @@
     <color name="sidebar">#4D575757</color>
     <color name="text_color">#000000</color>
     <color name="surface">#EBEBEB</color>
+    <color name="sideline_pill">#BFBFBF</color>
 </resources>

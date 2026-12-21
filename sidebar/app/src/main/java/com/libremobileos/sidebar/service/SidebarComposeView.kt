@@ -2,59 +2,87 @@ package com.libremobileos.sidebar.service
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.Rect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BubbleChart
 import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.roundToIntRect
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.zIndex
 import com.android.settingslib.spa.framework.compose.rememberDrawablePainter
 import com.libremobileos.sidebar.R
 import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.bean.AppInfo
 
+private val PanelColor = Color.Black
+private val PanelContentColor = Color.White
+private val ShadowElevation = 8.dp
+
+private val ShadowMargin = 16.dp
+
+internal val PanelVerticalMargin = EdgeFilletRadius + EdgeButtonSize / 2
+
 @Composable
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
+    open: Boolean,
+    pillBounds: () -> Rect?,
+    pillColor: Color,
+    onOpening: () -> Unit,
+    onClosed: () -> Unit,
     launchApp: (AppInfo) -> Unit,
     launchAppInFreeform: (AppInfo) -> Unit,
     closeSidebar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     var activePopup by remember { mutableStateOf<PopupState?>(null) }
     val bubbleSupported = remember { viewModel.isBubbleSupported }
     val sharedPrefs = context.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
@@ -62,97 +90,153 @@ fun SidebarComposeView(
     val columnCount = sharedPrefs.getInt("sidebar_columns", 1)
     val iconSize = sharedPrefs.getInt("sidebar_icon_size", 40)
     val iconPadding = sharedPrefs.getInt("sidebar_icon_padding", 7)
-    val columnSpacing = sharedPrefs.getInt("sidebar_column_spacing", 4)
+    val columnSpacing = if (columnCount > 1) sharedPrefs.getInt("sidebar_column_spacing", 4) else 0
     val cornerRadius = sharedPrefs.getFloat("sidebar_corner_radius", 24f)
-    val backgroundTransparency = sharedPrefs.getFloat("sidebar_background_transparency", 0.80f)
+    val backgroundAlpha = sharedPrefs.getFloat("sidebar_background_transparency", 1f)
     val showShadow = sharedPrefs.getBoolean("sidebar_show_shadow", true)
+    val onRight = sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1) == 1
 
     val sidebarAppList by viewModel.sidebarAppListFlow.collectAsState()
 
     val allItems = buildList {
-        add(SidebarItem.AllApps(viewModel.allAppActivity))
         sidebarAppList.forEachIndexed { index, appInfo ->
             if (!appInfo.isPinned && index > 0 && sidebarAppList[index - 1].isPinned) {
                 add(SidebarItem.Divider)
             }
             add(SidebarItem.App(appInfo))
         }
-        add(SidebarItem.Settings)
     }
 
-    var cardModifier = modifier
-
-    if (showShadow) {
-        cardModifier = cardModifier.shadow(
-            elevation = 8.dp,
-            shape = RoundedCornerShape(cornerRadius.dp)
-        )
-    }
-
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-                alpha = backgroundTransparency
-            )
-        ),
-        shape = RoundedCornerShape(cornerRadius.dp),
-        modifier = cardModifier
-    ) {
-        if (columnCount == 1) {
-            LazyColumn(
-                contentPadding = PaddingValues(4.dp)
-            ) {
-                items(allItems) { item ->
-                    SidebarItemView(
-                        item = item,
-                        iconSize = iconSize,
-                        iconPadding = iconPadding,
-                        viewModel = viewModel,
-                        launchApp = launchApp,
-                        launchAppInFreeform = launchAppInFreeform,
-                        closeSidebar = closeSidebar,
-                        onLongPressed = { popup -> activePopup = popup }
-                    )
-                }
-            }
+    val progress = remember { Animatable(0f) }
+    var panelPosition by remember { mutableStateOf(Offset.Zero) }
+    var pill by remember { mutableStateOf<Rect?>(null) }
+    val currentOnOpening by rememberUpdatedState(onOpening)
+    val currentOnClosed by rememberUpdatedState(onClosed)
+    LaunchedEffect(open) {
+        withFrameNanos {}
+        pillBounds()?.let { pill = it }
+        if (open) {
+            withFrameNanos {}
+            currentOnOpening()
+            progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 300f))
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Fixed(columnCount),
-                contentPadding = PaddingValues(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(columnSpacing.dp),
-                verticalArrangement = Arrangement.spacedBy(columnSpacing.dp),
-                modifier = Modifier.width(
-                    (
-                        (iconSize + iconPadding * 2) * columnCount +
-                        columnSpacing * (columnCount - 1) +
-                        8
-                    ).dp
-                )
-            ) {
-                items(
-                    items = allItems,
-                    span = { item ->
-                        GridItemSpan(if (item is SidebarItem.Divider) maxLineSpan else 1)
+            activePopup = null
+            progress.animateTo(0f, tween(300, easing = FastOutSlowInEasing))
+            currentOnClosed()
+        }
+    }
+
+    val cutout = WindowInsets.displayCutout
+    val layoutDirection = LocalLayoutDirection.current
+    val edgeInset = with(density) {
+        (if (onRight) cutout.getRight(this, layoutDirection) else cutout.getLeft(this, layoutDirection))
+            .toDp()
+    }
+    val panelColor = PanelColor.copy(alpha = backgroundAlpha)
+    val shadowElevation = if (showShadow) ShadowElevation else 0.dp
+    val contentWidth = (iconSize + iconPadding * 2) * columnCount +
+        columnSpacing * (columnCount - 1) + 8
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier.absolutePadding(
+            left = if (onRight) ShadowMargin else 0.dp,
+            right = if (onRight) 0.dp else ShadowMargin
+        )
+    ) {
+        Box {
+            Box(
+                modifier = Modifier
+                    .padding(vertical = EdgeButtonSize / 2)
+                    .onGloballyPositioned { panelPosition = it.positionInWindow() }
+                    .graphicsLayer {
+                        alpha = if (pill == null && progress.value == 0f) 0f else 1f
+                        shape = EdgePanelShape(
+                            progress = progress.value,
+                            onRight = onRight,
+                            fillet = EdgeFilletRadius.toPx(),
+                            corner = cornerRadius.dp.toPx(),
+                            pill = pill?.translate(-panelPosition)
+                                ?: Rect(Offset(if (onRight) size.width else 0f, size.height / 2), 0f)
+                        )
+                        clip = true
+                        this.shadowElevation = shadowElevation.toPx() * progress.value.coerceIn(0f, 1f)
                     }
-                ) { item ->
-                    SidebarItemView(
-                        item = item,
-                        iconSize = iconSize,
-                        iconPadding = iconPadding,
-                        viewModel = viewModel,
-                        launchApp = launchApp,
-                        launchAppInFreeform = launchAppInFreeform,
-                        closeSidebar = closeSidebar,
-                        onLongPressed = { popup -> activePopup = popup }
+                    .drawBehind {
+                        val reach = size.maxDimension
+                        drawRect(
+                            color = lerp(pillColor, panelColor, (progress.value * 2.5f).coerceIn(0f, 1f)),
+                            topLeft = Offset(-reach, -reach),
+                            size = Size(size.width + reach * 2, size.height + reach * 2)
+                        )
+                    }
+                    .padding(vertical = EdgeFilletRadius)
+                    .absolutePadding(
+                        left = if (onRight) 0.dp else edgeInset,
+                        right = if (onRight) edgeInset else 0.dp
                     )
+            ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columnCount),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(columnSpacing.dp),
+                    verticalArrangement = Arrangement.spacedBy(columnSpacing.dp),
+                    modifier = Modifier
+                        .width(contentWidth.dp)
+                        .heightIn(min = (iconSize + iconPadding * 2 + 16).dp)
+                        .graphicsLayer {
+                            val hidden = 1 - progress.value
+                            translationX = size.width * if (onRight) hidden else -hidden
+                            alpha = ((progress.value - 0.3f) / 0.7f).coerceIn(0f, 1f)
+                        }
+                ) {
+                    items(
+                        items = allItems,
+                        span = { item ->
+                            GridItemSpan(if (item is SidebarItem.Divider) maxLineSpan else 1)
+                        }
+                    ) { item ->
+                        SidebarItemView(
+                            item = item,
+                            iconSize = iconSize,
+                            iconPadding = iconPadding,
+                            launchApp = launchApp,
+                            onLongPressed = { popup -> activePopup = popup }
+                        )
+                    }
                 }
             }
+
+            EdgeButton(
+                icon = Icons.Outlined.Widgets,
+                color = panelColor,
+                iconColor = PanelContentColor,
+                onRight = onRight,
+                shadowElevation = shadowElevation,
+                reveal = { (progress.value - 0.5f) / 0.5f },
+                expandLabel = stringResource(R.string.sidebar_expand_button),
+                clickLabel = stringResource(R.string.sidebar_all_apps),
+                longClickLabel = stringResource(R.string.sidebar_settings_description),
+                onClick = { launchAppInFreeform(viewModel.allAppActivity) },
+                onLongClick = {
+                    viewModel.openSidebarSettings()
+                    closeSidebar()
+                },
+                modifier = Modifier
+                    .align(if (onRight) AbsoluteAlignment.BottomRight else AbsoluteAlignment.BottomLeft)
+                    .absolutePadding(
+                        left = if (onRight) 0.dp else EdgeButtonGap,
+                        right = if (onRight) EdgeButtonGap else 0.dp
+                    )
+            )
         }
     }
 
     activePopup?.let { popup ->
         LaunchModePopup(
             anchorBounds = popup.anchorBounds,
+            onRight = onRight,
+            gap = (iconPadding + 12).dp,
             bubbleSupported = bubbleSupported,
             onDismiss = { activePopup = null },
             onLaunchFreeform = {
@@ -181,7 +265,7 @@ fun SidebarComposeView(
 
 private data class PopupState(
     val appInfo: AppInfo,
-    val anchorBounds: Rect
+    val anchorBounds: IntRect
 )
 
 @Composable
@@ -189,10 +273,7 @@ private fun SidebarItemView(
     item: SidebarItem,
     iconSize: Int,
     iconPadding: Int,
-    viewModel: ServiceViewModel,
     launchApp: (AppInfo) -> Unit,
-    launchAppInFreeform: (AppInfo) -> Unit,
-    closeSidebar: () -> Unit,
     onLongPressed: (PopupState) -> Unit
 ) {
     Box(
@@ -200,37 +281,19 @@ private fun SidebarItemView(
         contentAlignment = Alignment.Center
     ) {
         when (item) {
-            is SidebarItem.AllApps -> {
-                Icon(
-                    imageVector = Icons.Outlined.Widgets,
-                    contentDescription = item.appInfo.label,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .size((iconSize - 4).dp)
-                        .clickable { launchAppInFreeform(item.appInfo) }
-                )
-            }
             is SidebarItem.App -> {
-                var anchorBounds by remember { mutableStateOf<Rect?>(null) }
+                var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Image(
                     painter = rememberDrawablePainter(item.appInfo.icon),
                     contentDescription = item.appInfo.label,
                     modifier = Modifier
                         .size(iconSize.dp)
-                        .onGloballyPositioned { coords ->
-                            val pos = coords.positionInWindow()
-                            val size = coords.size
-                            anchorBounds = Rect(
-                                pos.x.toInt(),
-                                pos.y.toInt(),
-                                (pos.x + size.width).toInt(),
-                                (pos.y + size.height).toInt()
-                            )
-                        }
+                        .onGloballyPositioned { coordinates = it }
                         .combinedClickable(
                             onClick = { launchApp(item.appInfo) },
                             onLongClick = {
-                                anchorBounds?.let { bounds ->
+                                coordinates?.takeIf { it.isAttached }?.let {
+                                    val bounds = it.boundsInWindow().roundToIntRect()
                                     onLongPressed(PopupState(item.appInfo, bounds))
                                 }
                             }
@@ -238,19 +301,9 @@ private fun SidebarItemView(
                 )
             }
             is SidebarItem.Divider -> {
-                HorizontalDivider(modifier = Modifier.width(iconSize.dp))
-            }
-            is SidebarItem.Settings -> {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = stringResource(R.string.sidebar_settings_description),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .size((iconSize - 4).dp)
-                        .clickable {
-                            viewModel.openSidebarSettings()
-                            closeSidebar()
-                        }
+                HorizontalDivider(
+                    color = PanelContentColor.copy(alpha = 0.24f),
+                    modifier = Modifier.width(iconSize.dp)
                 )
             }
         }
@@ -259,17 +312,36 @@ private fun SidebarItemView(
 
 @Composable
 private fun LaunchModePopup(
-    anchorBounds: Rect,
+    anchorBounds: IntRect,
+    onRight: Boolean,
+    gap: Dp,
     bubbleSupported: Boolean,
     onDismiss: () -> Unit,
     onLaunchFreeform: () -> Unit,
     onLaunchFullscreen: () -> Unit,
     onLaunchBubble: () -> Unit
 ) {
-    val anchorCenterY = (anchorBounds.top + anchorBounds.bottom) / 2
+    val gapPx = with(LocalDensity.current) { gap.roundToPx() }
+    val positionProvider = remember(anchorBounds, onRight, gapPx) {
+        object : PopupPositionProvider {
+            override fun calculatePosition(
+                parentBounds: IntRect,
+                windowSize: IntSize,
+                layoutDirection: LayoutDirection,
+                popupContentSize: IntSize
+            ) = IntOffset(
+                x = if (onRight) {
+                    anchorBounds.left - gapPx - popupContentSize.width
+                } else {
+                    anchorBounds.right + gapPx
+                },
+                y = anchorBounds.center.y - popupContentSize.height / 2
+            )
+        }
+    }
 
     Popup(
-        offset = IntOffset(anchorBounds.right + 8, anchorCenterY - 78),
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismiss
     ) {
         Column(
@@ -349,8 +421,6 @@ private fun PopupMenuRow(
 }
 
 private sealed class SidebarItem {
-    data class AllApps(val appInfo: AppInfo) : SidebarItem()
     data class App(val appInfo: AppInfo) : SidebarItem()
     data object Divider : SidebarItem()
-    data object Settings : SidebarItem()
 }

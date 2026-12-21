@@ -14,6 +14,7 @@ import android.content.SharedPreferences
 import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.os.Handler
 import android.os.IBinder
 import android.os.ServiceManager
@@ -113,6 +114,8 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         private const val DEFAULT_SIDELINE_HEIGHT = 200
         private const val OFFSET_PORTRAIT = 20
         private const val OFFSET_LANDSCAPE = 0
+        private const val PILL_WIDTH_FRACTION = 85.3f / 1024
+        private const val PILL_HEIGHT_FRACTION = 853.4f / 1024
         private const val AUTO_HIDE_ALPHA = 0.01f
 
         const val SLIDER_TRANSPARENCY = "slider_transparency"
@@ -281,7 +284,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         val view = createView()
         sidebarView = view
         isShowingSidebar = true
-        animateHideSideline()
         view.showView()
     }
 
@@ -374,10 +376,35 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
     private fun createView() =
         SidebarView(this@SidebarService, viewModel, object : SidebarView.Callback {
+            override fun getPillBoundsOnScreen(): RectF? {
+                if (!sideLineView.isAttachedToWindow) return null
+                val location = IntArray(2).also { sideLineView.getLocationOnScreen(it) }
+                val halfWidth = sideLineView.width * PILL_WIDTH_FRACTION / 2
+                val halfHeight = sideLineView.height * PILL_HEIGHT_FRACTION / 2
+                val centerX = location[0] + sideLineView.width / 2f
+                val centerY = location[1] + sideLineView.height / 2f
+                return RectF(
+                    centerX - halfWidth, centerY - halfHeight,
+                    centerX + halfWidth, centerY + halfHeight
+                )
+            }
+
+            override fun onPillReplaced() {
+                cancelAutoHide()
+                sideLineView.visibility = View.INVISIBLE
+            }
+
+            override fun onPillRestored() {
+                sideLineView.animate().cancel()
+                sideLineView.alpha = sharedPrefs.getFloat(SLIDER_TRANSPARENCY, 1.0f)
+                sideLineView.visibility = View.VISIBLE
+            }
+
             override fun onRemove() {
                 logger.d("sidebar view removed")
                 sidebarView = null
                 isShowingSidebar = false
+                onPillRestored()
                 val masterEnabled = sharedPrefs.getBoolean(SIDELINE, false)
                 val autoEnabled = sharedPrefs.getBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
                 val shouldShowService = masterEnabled || autoEnabled
@@ -386,8 +413,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
 
                 val hideOnGameSpace = sharedPrefs.getBoolean(SIDEBAR_HIDE_ON_GAMESPACE, false)
                 if (shouldShowService && isShowingSideline && !(isGameSpaceActive && hideOnGameSpace)) {
-                    sideLineView.animate().cancel()
-                    animateShowSideline()
                     scheduleAutoHide()
                 }
             }
@@ -492,7 +517,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
             runCatching {
                 sideLineView.animate().cancel()
                 windowManager.removeViewImmediate(sideLineView)
-                sideLineView.translationX = 0f
             }.onFailure { e ->
                 logger.e("failed to remove sideline view: ", e)
             }
@@ -515,16 +539,6 @@ class SidebarService : Service(), SharedPreferences.OnSharedPreferenceChangeList
         } else {
             removeView()
         }
-    }
-
-    private fun animateHideSideline() {
-        logger.d("animateHideSideline")
-        sideLineView.animate().translationX(sidelinePositionX * 1.0f * getSliderWidth()).setDuration(300).start()
-    }
-
-    private fun animateShowSideline() {
-        logger.d("animateShowSideline")
-        sideLineView.animate().translationX(0f).setDuration(300).start()
     }
 
     private fun scheduleAutoHide() {

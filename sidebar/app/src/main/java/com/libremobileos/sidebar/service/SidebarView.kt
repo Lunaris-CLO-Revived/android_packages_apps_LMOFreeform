@@ -5,9 +5,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -17,7 +19,13 @@ import android.window.OnBackInvokedDispatcher
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeRect
 import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -26,6 +34,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.libremobileos.sidebar.R
 import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
@@ -50,10 +59,11 @@ class SidebarView(
     override val savedStateRegistry get() = savedStateRegistryController.savedStateRegistry
 
     private val composeView: View
-    private var sidebarPositionX = 0
     private var sidebarPositionY = 0
     private var isShowing = false
     private var isRemoved = false
+    private var isDetached = false
+    private var open by mutableStateOf(true)
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val layoutParams = LayoutParams()
     private val logger = Logger(TAG)
@@ -64,10 +74,11 @@ class SidebarView(
     }
 
     companion object {
-        private const val OFFSET_X = 90
         private const val PACKAGE = "com.libremobileos.freeform"
         private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
         private const val TAG = "SidebarView"
+        private const val PILL_HANDOVER_MS = 50L
+        private const val DETACH_TIMEOUT_MS = 700L
     }
 
     init {
@@ -94,6 +105,15 @@ class SidebarView(
                 SidebarTheme {
                     SidebarComposeView(
                         viewModel = viewModel,
+                        open = open,
+                        pillBounds = ::getPillBoundsInWindow,
+                        pillColor = Color(context.getColor(R.color.sideline_pill))
+                            .copy(alpha = sharedPrefs.getFloat(SidebarService.SLIDER_TRANSPARENCY, 1f)),
+                        onOpening = { callback.onPillReplaced() },
+                        onClosed = {
+                            callback.onPillRestored()
+                            handler.postDelayed({ detachView() }, PILL_HANDOVER_MS)
+                        },
                         launchApp = { launchApp(it) },
                         launchAppInFreeform = { launchAppInFreeform(it) },
                         closeSidebar = { removeView() },
@@ -140,14 +160,13 @@ class SidebarView(
             privateFlags = LayoutParams.PRIVATE_FLAG_TRUSTED_OVERLAY or
                     LayoutParams.PRIVATE_FLAG_SYSTEM_APPLICATION_OVERLAY
             format = PixelFormat.RGBA_8888
-            windowAnimations = android.R.style.Animation_Dialog
-            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER
+            windowAnimations = 0
+            layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
 
         updateSidebarPosition()
         isShowing = true
 
-        composeView.translationX = sidebarPositionX * 1.0f * 200
         composeView.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_UP) removeView()
             true
@@ -158,7 +177,6 @@ class SidebarView(
             lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
             runCatching {
                 windowManager.addView(composeView, layoutParams)
-                composeView.animate().translationX(0f).setDuration(300).start()
             }.onFailure {
                 logger.e("wm.addView failed, bail out", it)
                 removeView()
@@ -173,17 +191,32 @@ class SidebarView(
         isRemoved = true
         isShowing = false
         handler.post {
-            if (composeView.parent != null) {
-                runCatching { windowManager.removeViewImmediate(composeView) }
-                    .onFailure { logger.e("wm.removeViewImmediate failed", it) }
+            if (composeView.parent == null) {
+                detachView()
+                return@post
             }
-            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-            callback.onRemove()
+            layoutParams.flags = layoutParams.flags or
+                    LayoutParams.FLAG_NOT_TOUCHABLE or
+                    LayoutParams.FLAG_NOT_FOCUSABLE
+            runCatching { windowManager.updateViewLayout(composeView, layoutParams) }
+                .onFailure { logger.e("failed to updateViewLayout: ", it) }
+            open = false
+            handler.postDelayed({ detachView() }, DETACH_TIMEOUT_MS)
         }
     }
 
+    private fun detachView() {
+        if (isDetached) return
+        isDetached = true
+        if (composeView.parent != null) {
+            runCatching { windowManager.removeViewImmediate(composeView) }
+                .onFailure { logger.e("wm.removeViewImmediate failed", it) }
+        }
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        callback.onRemove()
+    }
+
     fun updateSidebarPosition() {
-        val screenWidth = context.resources.displayMetrics.widthPixels
         val screenHeight = context.resources.displayMetrics.heightPixels
         val sidebarHeight = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             screenHeight / 3
@@ -191,7 +224,8 @@ class SidebarView(
             (screenHeight * 0.8f).roundToInt()
         }
 
-        sidebarPositionX = sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1)
+        val onRight = sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1) == 1
+        val margins = PanelVerticalMargin.value * 2 * context.resources.displayMetrics.density
         sidebarPositionY = if (context.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
             sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_Y_PORTRAIT, -screenHeight / 6)
         } else {
@@ -200,13 +234,14 @@ class SidebarView(
 
         layoutParams.apply {
             width = LayoutParams.WRAP_CONTENT
-            height = sidebarHeight
-            x = sidebarPositionX * (screenWidth / 2 - OFFSET_X)
+            height = (sidebarHeight + margins.roundToInt()).coerceAtMost(screenHeight)
+            gravity = Gravity.CENTER_VERTICAL or if (onRight) Gravity.RIGHT else Gravity.LEFT
+            x = 0
             y = sidebarPositionY
         }
 
-        logger.d("updateSidebarPosition: posX=$sidebarPositionX posY=$sidebarPositionY" +
-                " lp.x=${layoutParams.x} lp.y=${layoutParams.y} height=${layoutParams.height}")
+        logger.d("updateSidebarPosition: onRight=$onRight posY=$sidebarPositionY" +
+                " lp.y=${layoutParams.y} height=${layoutParams.height}")
 
         if (isShowing) {
             handler.post {
@@ -219,7 +254,16 @@ class SidebarView(
         }
     }
 
+    private fun getPillBoundsInWindow(): Rect? {
+        val bounds = callback.getPillBoundsOnScreen() ?: return null
+        val location = IntArray(2).also { composeView.getLocationOnScreen(it) }
+        return bounds.toComposeRect().translate(-location[0].toFloat(), -location[1].toFloat())
+    }
+
     interface Callback {
+        fun getPillBoundsOnScreen(): RectF?
+        fun onPillReplaced()
+        fun onPillRestored()
         fun onRemove()
     }
 }

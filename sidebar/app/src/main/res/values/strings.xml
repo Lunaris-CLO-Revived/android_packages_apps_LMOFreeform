@@ -66,6 +66,9 @@
     <string name="sidebar_hide_on_gamespace_title">Hide when GameSpace is active</string>
     <string name="sidebar_hide_on_gamespace_summary">Automatically hide the sidebar slider when a game is running with GameSpace</string>
 
+    <string name="sidebar_all_apps">All apps</string>
+    <string name="sidebar_expand_button">Show all apps button</string>
+
     <string name="sidebar_launch_freeform">Freeform</string>
     <string name="sidebar_launch_fullscreen">Fullscreen</string>
     <string name="sidebar_launch_bubble">Bubble</string>
