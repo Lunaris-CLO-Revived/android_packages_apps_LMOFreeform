@@ -112,15 +112,30 @@ fun SidebarSettingsPage(
                 )
             }
 
+            var freeformControlMode by rememberSaveable {
+                mutableStateOf(viewModel.getFreeformControlMode())
+            }
             ModePreference(
                 title = stringResource(R.string.sidebar_freeform_control_mode),
                 options = listOf(
                     FREEFORM_GESTURE_MODE to stringResource(R.string.sidebar_freeform_control_gesture),
                     FREEFORM_BUTTON_MODE to stringResource(R.string.sidebar_freeform_control_button)
                 ),
-                mode = viewModel.getFreeformControlMode(),
-                onModeChange = viewModel::setFreeformControlMode
+                mode = freeformControlMode,
+                onModeChange = {
+                    freeformControlMode = it
+                    viewModel.setFreeformControlMode(it)
+                }
             )
+
+            if (freeformControlMode == FREEFORM_GESTURE_MODE) {
+                SidebarSettingSwitch(
+                    title = stringResource(R.string.sidebar_freeform_swipe_minimize),
+                    summary = stringResource(R.string.sidebar_freeform_swipe_minimize_summary),
+                    isChecked = viewModel.isSwipeMinimizeEnabled(),
+                    onCheckedChange = { viewModel.setSwipeMinimizeEnabled(it) }
+                )
+            }
             
             if (autoEnableChecked.value) {
                 val perAppConfigSummary = stringResource(R.string.sidebar_per_app_config_summary)

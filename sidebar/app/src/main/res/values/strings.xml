@@ -18,6 +18,8 @@
     <string name="sidebar_freeform_control_mode">Freeform control mode</string>
     <string name="sidebar_freeform_control_gesture">Gesture</string>
     <string name="sidebar_freeform_control_button">Button</string>
+    <string name="sidebar_freeform_swipe_minimize">Swipe up to minimize to recents</string>
+    <string name="sidebar_freeform_swipe_minimize_summary">Keep the app in recents when swiping up on a freeform window instead of closing it</string>
 
     <!-- Sidebar customization -->
     <string name="sidebar_customization_title">Sidebar customization</string>

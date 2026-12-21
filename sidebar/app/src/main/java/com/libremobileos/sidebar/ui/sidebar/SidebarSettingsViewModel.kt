@@ -260,6 +260,17 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
         )
     }
 
+    fun isSwipeMinimizeEnabled(): Boolean =
+        Settings.System.getInt(appContext.contentResolver, FREEFORM_SWIPE_MINIMIZE, 1) != 0
+
+    fun setSwipeMinimizeEnabled(enabled: Boolean) {
+        Settings.System.putInt(
+            appContext.contentResolver,
+            FREEFORM_SWIPE_MINIMIZE,
+            if (enabled) 1 else 0
+        )
+    }
+
     private fun initAllAppList() {
         initJob?.cancel()
         initJob = viewModelScope.launch(Dispatchers.IO) {
@@ -293,6 +304,7 @@ class SidebarSettingsViewModel(private val application: Application) : AndroidVi
 
     companion object {
         private const val FREEFORM_CONTROL_MODE = "freeform_control_mode"
+        private const val FREEFORM_SWIPE_MINIMIZE = "freeform_swipe_minimize_to_recents"
         const val FREEFORM_BUTTON_MODE = "Button"
         const val FREEFORM_GESTURE_MODE = "Gesture"
         private const val LEGACY_BUTTON_MODE = "0"
