@@ -6,4 +6,7 @@
     <color name="color_text">@color/white</color>
     <color name="color_minimized_background">@*android:color/system_surface_container_low_dark</color>
     <color name="color_minimized_foreground">@*android:color/system_on_surface_dark</color>
+    <color name="color_menu_background">#FF1B1B1D</color>
+    <color name="color_menu_divider">#33FFFFFF</color>
+    <color name="color_menu_stroke">#29FFFFFF</color>
 </resources>

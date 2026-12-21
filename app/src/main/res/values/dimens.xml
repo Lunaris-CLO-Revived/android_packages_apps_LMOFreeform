@@ -4,4 +4,5 @@
     <dimen name="minimized_container_width">88dp</dimen>
     <dimen name="minimized_container_height">72dp</dimen>
     <dimen name="minimized_peek_offset">24dp</dimen>
+    <dimen name="freeform_menu_width">168dp</dimen>
 </resources>

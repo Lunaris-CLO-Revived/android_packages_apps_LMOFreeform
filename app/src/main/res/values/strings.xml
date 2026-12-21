@@ -6,4 +6,7 @@
     <string name="freeform_restore_window">Restore window</string>
     <string name="freeform_fullscreen">Open full screen</string>
     <string name="freeform_close">Close</string>
+    <string name="freeform_menu_fullscreen">Full screen</string>
+    <string name="freeform_split_view">Split view</string>
+    <string name="freeform_swap_apps">Swap apps</string>
 </resources>

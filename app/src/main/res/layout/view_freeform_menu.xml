@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/freeform_menu_width"
+    android:layout_height="wrap_content"
+    android:clipToOutline="true"
+    android:orientation="vertical"
+    android:paddingTop="8dp"
+    android:paddingBottom="8dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@drawable/freeform_menu_item_background"
+        android:drawableStart="@drawable/ic_menu_fullscreen"
+        android:drawablePadding="12dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:tag="menuFullscreen"
+        android:text="@string/freeform_menu_fullscreen"
+        android:textColor="@color/color_text"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@drawable/freeform_menu_item_background"
+        android:drawableStart="@drawable/ic_menu_split"
+        android:drawablePadding="12dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:tag="menuSplit"
+        android:text="@string/freeform_split_view"
+        android:textColor="@color/color_text"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@drawable/freeform_menu_item_background"
+        android:drawableStart="@drawable/ic_menu_minimize"
+        android:drawablePadding="12dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:tag="menuMinimize"
+        android:text="@string/freeform_minimize"
+        android:textColor="@color/color_text"
+        android:textSize="15sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@drawable/freeform_menu_item_background"
+        android:drawableStart="@drawable/ic_menu_close"
+        android:drawablePadding="12dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:tag="menuClose"
+        android:text="@string/freeform_close"
+        android:textColor="@color/color_text"
+        android:textSize="15sp" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1px"
+        android:layout_marginStart="18dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="6dp"
+        android:background="@color/color_menu_divider"
+        android:tag="menuDivider" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@drawable/freeform_menu_item_background"
+        android:drawableStart="@drawable/ic_menu_swap"
+        android:drawablePadding="12dp"
+        android:focusable="true"
+        android:gravity="center_vertical"
+        android:maxLines="1"
+        android:paddingStart="18dp"
+        android:paddingEnd="18dp"
+        android:tag="menuSwap"
+        android:text="@string/freeform_swap_apps"
+        android:textColor="@color/color_text"
+        android:textSize="15sp" />
+</LinearLayout>

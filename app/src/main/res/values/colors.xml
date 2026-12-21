@@ -12,4 +12,7 @@
     <color name="color_surface">@*android:color/system_neutral1_50</color>
     <color name="color_minimized_background">@*android:color/system_surface_container_low_light</color>
     <color name="color_minimized_foreground">@*android:color/system_on_surface_light</color>
+    <color name="color_menu_background">#FFF7F7F9</color>
+    <color name="color_menu_divider">#26000000</color>
+    <color name="color_menu_stroke">#1F000000</color>
 </resources>
