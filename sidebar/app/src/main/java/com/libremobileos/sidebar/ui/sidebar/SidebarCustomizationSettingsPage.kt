@@ -43,6 +43,7 @@ fun SidebarCustomizationSettingsPage(
     var cornerRadius by remember { mutableStateOf(sharedPrefs.getFloat("sidebar_corner_radius", 24f)) }
     var backgroundTransparency by remember { mutableStateOf(sharedPrefs.getFloat("sidebar_background_transparency", 1.0f)) }
     var showShadow by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_show_shadow", true)) }
+    var blurBackground by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_blur_background", false)) }
     var tapToOpen by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_tap_to_open", false)) }
     var swipeToOpen by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_swipe_to_open", true)) }
     var hideOnGameSpace by remember { mutableStateOf(sharedPrefs.getBoolean("sidebar_hide_on_gamespace", false)) }
@@ -346,6 +347,32 @@ fun SidebarCustomizationSettingsPage(
                                 modifier = Modifier.padding(bottom = 16.dp)
                             )
                             
+                            // Blur Toggle
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Switch(
+                                    checked = blurBackground,
+                                    onCheckedChange = {
+                                        blurBackground = it
+                                        sharedPrefs.edit().putBoolean("sidebar_blur_background", blurBackground).apply()
+                                        onSettingChanged()
+                                    }
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    Text(text = stringResource(R.string.sidebar_blur_background_title))
+                                    Text(
+                                        text = stringResource(R.string.sidebar_blur_background_summary),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(16.dp))
+
                             // Shadow Toggle
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -532,6 +559,7 @@ fun SidebarCustomizationSettingsPage(
                             cornerRadius = 24f
                             backgroundTransparency = 1.0f
                             showShadow = true
+                            blurBackground = false
                             tapToOpen = false
                             swipeToOpen = true
                             hideOnGameSpace = false
@@ -551,6 +579,7 @@ fun SidebarCustomizationSettingsPage(
                                 .putFloat("sidebar_corner_radius", cornerRadius)
                                 .putFloat("sidebar_background_transparency", backgroundTransparency)
                                 .putBoolean("sidebar_show_shadow", showShadow)
+                                .putBoolean("sidebar_blur_background", blurBackground)
                                 .putBoolean("sidebar_tap_to_open", tapToOpen)
                                 .putBoolean("sidebar_swipe_to_open", swipeToOpen)
                                 .putBoolean("sidebar_hide_on_gamespace", hideOnGameSpace)

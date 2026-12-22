@@ -55,6 +55,8 @@
     <string name="sidebar_reset_defaults">Reset to defaults</string>
 
     <!-- Visual effects -->
+    <string name="sidebar_blur_background_title">Blur background</string>
+    <string name="sidebar_blur_background_summary">Blur what is behind the sidebar. Background transparency sets how dark the blur is.</string>
     <string name="sidebar_drop_shadow_title">Drop shadow</string>
     <string name="sidebar_drop_shadow_summary">Add shadow effect to sidebar</string>
     

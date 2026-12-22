@@ -30,6 +30,7 @@ android_app {
         "androidx.compose.runtime_runtime",
         "androidx.core_core-ktx",
         "androidx.room_room-ktx",
+        "ax_blur",
         "com.google.android.material_material",
         "wm_shell_bubbles_aidl",
         "lottie",

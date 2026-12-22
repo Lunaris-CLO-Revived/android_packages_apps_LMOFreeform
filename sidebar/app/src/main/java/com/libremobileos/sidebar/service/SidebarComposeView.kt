@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -94,6 +95,7 @@ fun SidebarComposeView(
     val cornerRadius = sharedPrefs.getFloat("sidebar_corner_radius", 24f)
     val backgroundAlpha = sharedPrefs.getFloat("sidebar_background_transparency", 1f)
     val showShadow = sharedPrefs.getBoolean("sidebar_show_shadow", true)
+    val blurBackground = sharedPrefs.getBoolean(SidebarService.SIDEBAR_BLUR_BACKGROUND, false)
     val onRight = sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1) == 1
 
     val sidebarAppList by viewModel.sidebarAppListFlow.collectAsState()
@@ -133,9 +135,19 @@ fun SidebarComposeView(
             .toDp()
     }
     val panelColor = PanelColor.copy(alpha = backgroundAlpha)
+    val panelBlur = rememberPanelBlur(blurBackground, PanelColor, backgroundAlpha)
     val shadowElevation = if (showShadow) ShadowElevation else 0.dp
     val contentWidth = (iconSize + iconPadding * 2) * columnCount +
         columnSpacing * (columnCount - 1) + 8
+
+    fun Density.panelShape(size: Size) = EdgePanelShape(
+        progress = progress.value,
+        onRight = onRight,
+        fillet = EdgeFilletRadius.toPx(),
+        corner = cornerRadius.dp.toPx(),
+        pill = pill?.translate(-panelPosition)
+            ?: Rect(Offset(if (onRight) size.width else 0f, size.height / 2), 0f)
+    )
 
     Box(
         contentAlignment = Alignment.Center,
@@ -151,21 +163,17 @@ fun SidebarComposeView(
                     .onGloballyPositioned { panelPosition = it.positionInWindow() }
                     .graphicsLayer {
                         alpha = if (pill == null && progress.value == 0f) 0f else 1f
-                        shape = EdgePanelShape(
-                            progress = progress.value,
-                            onRight = onRight,
-                            fillet = EdgeFilletRadius.toPx(),
-                            corner = cornerRadius.dp.toPx(),
-                            pill = pill?.translate(-panelPosition)
-                                ?: Rect(Offset(if (onRight) size.width else 0f, size.height / 2), 0f)
-                        )
+                        shape = panelShape(size)
                         clip = true
                         this.shadowElevation = shadowElevation.toPx() * progress.value.coerceIn(0f, 1f)
                     }
                     .drawBehind {
+                        val shown = (progress.value * 2.5f).coerceIn(0f, 1f)
+                        val activeBlur = panelBlur?.takeIf { it.isActive }
+                        activeBlur?.drawPanel(this, panelShape(size), alpha = shown)
                         val reach = size.maxDimension
                         drawRect(
-                            color = lerp(pillColor, panelColor, (progress.value * 2.5f).coerceIn(0f, 1f)),
+                            color = lerp(pillColor, activeBlur?.tint ?: panelColor, shown),
                             topLeft = Offset(-reach, -reach),
                             size = Size(size.width + reach * 2, size.height + reach * 2)
                         )
@@ -211,6 +219,7 @@ fun SidebarComposeView(
                 icon = Icons.Outlined.Widgets,
                 color = panelColor,
                 iconColor = PanelContentColor,
+                blur = panelBlur,
                 onRight = onRight,
                 shadowElevation = shadowElevation,
                 reveal = { (progress.value - 0.5f) / 0.5f },
