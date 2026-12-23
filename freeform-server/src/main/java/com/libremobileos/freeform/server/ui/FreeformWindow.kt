@@ -945,20 +945,28 @@ class FreeformWindow(
 
         val listener = freeformTaskStackListener
         workerHandler.postDelayed({
-            try {
-                if (listener != null) {
-                    runCatching { SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(listener) }
-                        .onFailure { Slog.w(TAG, "Could not unregister the freeform task listener", it) }
+            if (listener != null) {
+                runCatching { SystemServiceHolder.activityTaskManager.unregisterTaskStackListener(listener) }
+                    .onFailure { Slog.w(TAG, "Could not unregister the freeform task listener", it) }
+            }
+            val taskId = listener?.taskId ?: -1
+            val didRemoveTask = taskId != -1 && shouldRemoveTask
+            if (didRemoveTask) {
+                runCatching { SystemServiceHolder.activityTaskManager.removeTask(taskId) }
+            }
+            val releaseRunnable: () -> Unit = {
+                try {
+                    runCatching { LMOFreeformServiceHolder.releaseFreeform(this) }
+                        .onFailure { Slog.e(TAG, "releaseFreeform failed", it) }
+                } finally {
+                    handler.post { removeView() }
+                    workerThread.quitSafely()
                 }
-                val taskId = listener?.taskId ?: -1
-                if (taskId != -1 && shouldRemoveTask) {
-                    runCatching { SystemServiceHolder.activityTaskManager.removeTask(taskId) }
-                }
-                runCatching { LMOFreeformServiceHolder.releaseFreeform(this) }
-                    .onFailure { Slog.e(TAG, "releaseFreeform failed", it) }
-            } finally {
-                handler.post { removeView() }
-                workerThread.quitSafely()
+            }
+            if (didRemoveTask) {
+                workerHandler.postDelayed(releaseRunnable, DISPLAY_RELEASE_DELAY_MS)
+            } else {
+                releaseRunnable()
             }
         }, if (delayDisplayRelease) DISPLAY_RELEASE_DELAY_MS else 0L)
     }
