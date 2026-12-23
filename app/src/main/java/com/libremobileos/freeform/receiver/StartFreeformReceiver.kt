@@ -28,17 +28,19 @@ class StartFreeformReceiver : BroadcastReceiver() {
         private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
         private const val ACTION_AVIUM_MINI_WINDOW = "org.avium.intent.START_MINI_WINDOW"
         private const val SETTING_FREEFORM_BACKEND = "freeform_backend"
+        private const val FREEFORM_BACKEND_LMO = 0
         private const val FREEFORM_BACKEND_AVIUM = 1
+        private const val FREEFORM_BACKEND_NATIVE = 2
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION) {
-            val useAviumPopup = Settings.System.getInt(
+            val backend = Settings.System.getInt(
                 context.contentResolver,
                 SETTING_FREEFORM_BACKEND,
-                0
-            ) == FREEFORM_BACKEND_AVIUM
-            if (useAviumPopup) {
+                FREEFORM_BACKEND_LMO
+            )
+            if (backend == FREEFORM_BACKEND_AVIUM) {
                 val packageName = intent.getStringExtra("packageName") ?: return
                 val activityName = intent.getStringExtra("activityName")
                 val aviumIntent = Intent(ACTION_AVIUM_MINI_WINDOW).apply {
@@ -50,14 +52,9 @@ class StartFreeformReceiver : BroadcastReceiver() {
                 context.sendBroadcast(aviumIntent)
                 return
             }
-            val isNativeFreeformEnabled = Settings.System.getInt(
-                context.contentResolver,
-                "freeform_launch_mode",
-                1
-            ) == 0
             val isSideBarBroadcast = 
                 intent.getStringExtra("packageName").equals(PACKAGE_NAME)
-            if (isNativeFreeformEnabled && !isSideBarBroadcast) {
+            if (backend == FREEFORM_BACKEND_NATIVE && !isSideBarBroadcast) {
                 launchAppInNativeFreeform(context, intent)
             } else {
                 launchAppInLMOFreeform(context, intent)
