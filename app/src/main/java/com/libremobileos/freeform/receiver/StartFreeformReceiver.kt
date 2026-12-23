@@ -26,10 +26,30 @@ class StartFreeformReceiver : BroadcastReceiver() {
         private const val TAG = "StartFreeformReceiver"
         private const val PACKAGE_NAME = "com.libremobileos.sidebar"
         private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
+        private const val ACTION_AVIUM_MINI_WINDOW = "org.avium.intent.START_MINI_WINDOW"
+        private const val SETTING_FREEFORM_BACKEND = "freeform_backend"
+        private const val FREEFORM_BACKEND_AVIUM = 1
     }
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION) {
+            val useAviumPopup = Settings.System.getInt(
+                context.contentResolver,
+                SETTING_FREEFORM_BACKEND,
+                0
+            ) == FREEFORM_BACKEND_AVIUM
+            if (useAviumPopup) {
+                val packageName = intent.getStringExtra("packageName") ?: return
+                val activityName = intent.getStringExtra("activityName")
+                val aviumIntent = Intent(ACTION_AVIUM_MINI_WINDOW).apply {
+                    putExtra("packageName", packageName)
+                    if (!activityName.isNullOrEmpty()) {
+                        putExtra("activityName", activityName)
+                    }
+                }
+                context.sendBroadcast(aviumIntent)
+                return
+            }
             val isNativeFreeformEnabled = Settings.System.getInt(
                 context.contentResolver,
                 "freeform_launch_mode",
