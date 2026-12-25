@@ -320,12 +320,19 @@ class ScaleTouchListener(private val window: FreeformWindow, private val isRight
     }
 }
 
+/** Dragging moves the icon along its edge; holding it first also lets it switch edges. */
 class MinimizedIconTouchListener(private val window: FreeformWindow) : View.OnTouchListener {
     private val touchSlop = ViewConfiguration.get(window.context).scaledTouchSlop
     private var startX = 0f
     private var startY = 0f
     private var startWindowY = 0
     private var dragging = false
+    private var held = false
+    private var pressedView: View? = null
+    private val holdRunnable = Runnable {
+        held = true
+        pressedView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, event: MotionEvent): Boolean {
@@ -337,24 +344,37 @@ class MinimizedIconTouchListener(private val window: FreeformWindow) : View.OnTo
                 startY = event.rawY
                 startWindowY = window.windowParams.y
                 dragging = false
+                held = false
+                pressedView = v
+                v.removeCallbacks(holdRunnable)
+                v.postDelayed(holdRunnable, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_MOVE -> {
                 val deltaY = event.rawY - startY
-                if (dragging || abs(deltaY) > touchSlop) {
+                val moved = hypot(event.rawX - startX, deltaY) > touchSlop
+                if (moved) v.removeCallbacks(holdRunnable)
+                if (dragging || abs(deltaY) > touchSlop || (held && moved)) {
                     dragging = true
-                    window.moveMinimizedIcon(startWindowY + deltaY.roundToInt())
+                    moveIcon(event)
                 }
             }
             MotionEvent.ACTION_UP -> {
-                val deltaY = event.rawY - startY
+                v.removeCallbacks(holdRunnable)
                 if (dragging) {
-                    window.moveMinimizedIcon(startWindowY + deltaY.roundToInt())
+                    moveIcon(event)
                     window.onUserInteraction()
-                } else if (hypot(event.rawX - startX, deltaY) <= touchSlop) {
+                } else if (!held && hypot(event.rawX - startX, event.rawY - startY) <= touchSlop) {
                     v.performClick()
                 }
             }
+            MotionEvent.ACTION_CANCEL -> v.removeCallbacks(holdRunnable)
         }
         return true
+    }
+
+    private fun moveIcon(event: MotionEvent) {
+        val y = startWindowY + (event.rawY - startY).roundToInt()
+        if (held) window.moveMinimizedIcon(y, event.rawX > window.defaultDisplayWidth / 2f)
+        else window.moveMinimizedIcon(y)
     }
 }

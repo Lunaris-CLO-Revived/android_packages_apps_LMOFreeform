@@ -64,7 +64,9 @@ class FreeformWindow(
     var freeformView: TextureView? = null
     private var moveHandleIconView: ImageView? = null
     private var minimizedIconView: View? = null
+    private var minimizedAppIconView: View? = null
     private var minimizedY: Int? = null
+    private var minimizedOnRight = true
     private var actionsMenu: PopupMenu? = null
     private var veilView: ViewGroup? = null
     private val hideResizeVeilRunnable = Runnable {
@@ -491,6 +493,7 @@ class FreeformWindow(
         this.resourceHolder = resourceHolder
         this.moveHandleIconView = moveHandleIconView
         this.minimizedIconView = minimized
+        this.minimizedAppIconView = minimizedImage
         this.veilView = veilView
         return layout
     }
@@ -697,16 +700,21 @@ class FreeformWindow(
 
     private fun positionMinimizedIcon() {
         val icon = minimizedIconView ?: return
-        windowParams.gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+        val mirror = if (minimizedOnRight) 1f else -1f
+        icon.scaleX = mirror
+        minimizedAppIconView?.scaleX = mirror
+        val edge = if (minimizedOnRight) Gravity.RIGHT else Gravity.LEFT
+        windowParams.gravity = edge or Gravity.CENTER_VERTICAL
         windowParams.x = -icon.paddingRight
         windowParams.y = clampMinimizedY(minimizedY ?: (-defaultDisplayHeight * 0.35f).roundToInt())
     }
 
-    fun moveMinimizedIcon(y: Int) {
+    fun moveMinimizedIcon(y: Int, onRight: Boolean = minimizedOnRight) {
         if (!canInteract || !freeformConfig.isMinimized) return
-        val position = clampMinimizedY(y)
-        minimizedY = position
-        setWindowPosition(windowParams.x, position)
+        minimizedY = clampMinimizedY(y)
+        minimizedOnRight = onRight
+        positionMinimizedIcon()
+        setWindowPosition(windowParams.x, windowParams.y)
     }
 
     private fun clampMinimizedY(y: Int): Int {
