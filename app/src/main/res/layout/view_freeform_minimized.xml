@@ -3,6 +3,7 @@
     android:layout_width="@dimen/minimized_container_width"
     android:layout_height="@dimen/minimized_container_height"
     android:layoutDirection="ltr"
+    android:alpha="0.7"
     android:visibility="gone"
     android:background="@drawable/minimized_icon_bg"
     android:contentDescription="@string/freeform_restore_window"
