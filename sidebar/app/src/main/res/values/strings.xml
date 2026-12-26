@@ -74,6 +74,7 @@
     <string name="sidebar_launch_freeform">Freeform</string>
     <string name="sidebar_launch_fullscreen">Fullscreen</string>
     <string name="sidebar_launch_bubble">Bubble</string>
+    <string name="sidebar_drop_split_screen">Release for split screen</string>
 
     <!-- Sidebar autohide -->
     <string name="sidebar_auto_hide_title">Auto-hide slider</string>

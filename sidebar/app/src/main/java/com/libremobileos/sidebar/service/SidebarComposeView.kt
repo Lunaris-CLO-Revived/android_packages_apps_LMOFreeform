@@ -7,7 +7,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -36,13 +37,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -73,12 +79,16 @@ internal val PanelVerticalMargin = EdgeFilletRadius + EdgeButtonSize / 2
 fun SidebarComposeView(
     viewModel: ServiceViewModel,
     open: Boolean,
+    isDraggingForSplit: Boolean,
     pillBounds: () -> Rect?,
     pillColor: Color,
     onOpening: () -> Unit,
     onClosed: () -> Unit,
     launchApp: (AppInfo) -> Unit,
     launchAppInFreeform: (AppInfo) -> Unit,
+    onSplitDragStart: (AppInfo, Float, Float) -> Boolean,
+    onSplitDragMove: (Float, Float) -> Unit,
+    onSplitDragEnd: (Boolean) -> Unit,
     closeSidebar: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -151,10 +161,14 @@ fun SidebarComposeView(
 
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.absolutePadding(
-            left = if (onRight) ShadowMargin else 0.dp,
-            right = if (onRight) 0.dp else ShadowMargin
-        )
+        modifier = modifier
+            .absolutePadding(
+                left = if (onRight) ShadowMargin else 0.dp,
+                right = if (onRight) 0.dp else ShadowMargin
+            )
+            .graphicsLayer {
+                alpha = if (isDraggingForSplit) 0f else 1f
+            }
     ) {
         Box {
             Box(
@@ -209,7 +223,11 @@ fun SidebarComposeView(
                             iconSize = iconSize,
                             iconPadding = iconPadding,
                             launchApp = launchApp,
-                            onLongPressed = { popup -> activePopup = popup }
+                            onLongPressed = { popup -> activePopup = popup },
+                            onDismissPopup = { activePopup = null },
+                            onSplitDragStart = onSplitDragStart,
+                            onSplitDragMove = onSplitDragMove,
+                            onSplitDragEnd = onSplitDragEnd
                         )
                     }
                 }
@@ -283,8 +301,21 @@ private fun SidebarItemView(
     iconSize: Int,
     iconPadding: Int,
     launchApp: (AppInfo) -> Unit,
-    onLongPressed: (PopupState) -> Unit
+    onLongPressed: (PopupState) -> Unit,
+    onDismissPopup: () -> Unit,
+    onSplitDragStart: (AppInfo, Float, Float) -> Boolean,
+    onSplitDragMove: (Float, Float) -> Unit,
+    onSplitDragEnd: (Boolean) -> Unit
 ) {
+    val hostView = LocalView.current
+    val haptic = LocalHapticFeedback.current
+    val currentLaunchApp by rememberUpdatedState(launchApp)
+    val currentOnLongPressed by rememberUpdatedState(onLongPressed)
+    val currentOnDismissPopup by rememberUpdatedState(onDismissPopup)
+    val currentOnSplitDragStart by rememberUpdatedState(onSplitDragStart)
+    val currentOnSplitDragMove by rememberUpdatedState(onSplitDragMove)
+    val currentOnSplitDragEnd by rememberUpdatedState(onSplitDragEnd)
+
     Box(
         modifier = Modifier.padding(iconPadding.dp),
         contentAlignment = Alignment.Center
@@ -292,21 +323,110 @@ private fun SidebarItemView(
         when (item) {
             is SidebarItem.App -> {
                 var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                val windowLoc = remember { IntArray(2) }
                 Image(
                     painter = rememberDrawablePainter(item.appInfo.icon),
                     contentDescription = item.appInfo.label,
                     modifier = Modifier
                         .size(iconSize.dp)
                         .onGloballyPositioned { coordinates = it }
-                        .combinedClickable(
-                            onClick = { launchApp(item.appInfo) },
-                            onLongClick = {
+                        .pointerInput(item.appInfo) {
+                            val touchSlop = viewConfiguration.touchSlop
+                            val dragStartSlop = touchSlop * 1.15f
+                            val longPressTimeoutMs = viewConfiguration.longPressTimeoutMillis
+
+                            fun toScreenCoords(localPos: Offset): Pair<Float, Float> {
+                                hostView.getLocationOnScreen(windowLoc)
+                                val winPos = coordinates?.takeIf { it.isAttached }?.positionInWindow()
+                                    ?: Offset.Zero
+                                return (windowLoc[0] + winPos.x + localPos.x) to
+                                    (windowLoc[1] + winPos.y + localPos.y)
+                            }
+
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val pointerId = down.id
+                                val downPos = down.position
+
+                                var longPressed = false
+                                var movedBeforeLongPress = false
+                                var upBeforeLongPress = false
+
+                                val result = withTimeoutOrNull(longPressTimeoutMs) {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        val change = event.changes.firstOrNull { it.id == pointerId }
+                                            ?: return@withTimeoutOrNull false
+                                        if (!change.pressed) {
+                                            if (!change.isConsumed) {
+                                                upBeforeLongPress = true
+                                                change.consume()
+                                            }
+                                            return@withTimeoutOrNull true
+                                        }
+                                        if (change.isConsumed || (change.position - downPos).getDistance() > touchSlop) {
+                                            movedBeforeLongPress = true
+                                            return@withTimeoutOrNull false
+                                        }
+                                    }
+                                }
+
+                                if (upBeforeLongPress) {
+                                    currentLaunchApp(item.appInfo)
+                                    return@awaitEachGesture
+                                }
+                                if (movedBeforeLongPress || result != null) {
+                                    return@awaitEachGesture
+                                }
+
+                                // Long press triggered: show launch mode popup, and seamlessly
+                                // promote to live split-screen drag if the user drags out.
+                                longPressed = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 coordinates?.takeIf { it.isAttached }?.let {
                                     val bounds = it.boundsInWindow().roundToIntRect()
-                                    onLongPressed(PopupState(item.appInfo, bounds))
+                                    currentOnLongPressed(PopupState(item.appInfo, bounds))
+                                }
+
+                                var splitDragActive = false
+                                var splitDragAttempted = false
+
+                                while (longPressed) {
+                                    val event = awaitPointerEvent(PointerEventPass.Main)
+                                    val change = event.changes.firstOrNull { it.id == pointerId }
+                                    if (change == null) {
+                                        if (splitDragActive) {
+                                            currentOnSplitDragEnd(false)
+                                        }
+                                        break
+                                    }
+                                    if (!change.pressed) {
+                                        if (splitDragActive) {
+                                            change.consume()
+                                            currentOnSplitDragEnd(true)
+                                        }
+                                        break
+                                    }
+
+                                    val dist = (change.position - downPos).getDistance()
+                                    if (!splitDragActive && !splitDragAttempted) {
+                                        if (dist > dragStartSlop) {
+                                            splitDragAttempted = true
+                                            val (rawX, rawY) = toScreenCoords(change.position)
+                                            if (currentOnSplitDragStart(item.appInfo, rawX, rawY)) {
+                                                splitDragActive = true
+                                                currentOnDismissPopup()
+                                            }
+                                        }
+                                        change.consume()
+                                    } else if (splitDragActive) {
+                                        val (rawX, rawY) = toScreenCoords(change.position)
+                                        currentOnSplitDragMove(rawX, rawY)
+                                        change.consume()
+                                    }
                                 }
                             }
-                        )
+                        }
                 )
             }
             is SidebarItem.Divider -> {

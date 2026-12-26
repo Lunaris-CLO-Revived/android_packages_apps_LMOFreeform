@@ -4,6 +4,7 @@ import android.app.Application
 import android.os.Build
 
 import com.libremobileos.sidebar.utils.BubbleHelper
+import com.libremobileos.sidebar.utils.SidebarSplitHelper
 
 /**
  * @author KindBrave
@@ -13,6 +14,7 @@ class SidebarApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         BubbleHelper.bind(this)
+        SidebarSplitHelper.bind(this)
     }
 
     companion object {

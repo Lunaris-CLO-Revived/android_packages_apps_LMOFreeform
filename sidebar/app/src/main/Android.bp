@@ -33,6 +33,7 @@ android_app {
         "ax_blur",
         "com.google.android.material_material",
         "wm_shell_bubbles_aidl",
+        "wm_shell_sidebar_split_aidl",
         "lottie",
     ],
     plugins: ["androidx.room_room-compiler-plugin"],

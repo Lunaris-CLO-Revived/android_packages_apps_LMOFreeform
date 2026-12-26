@@ -1,6 +1,9 @@
 package com.libremobileos.sidebar.service
 
 import android.annotation.SuppressLint
+import android.app.ActivityOptions
+import android.app.WindowConfiguration
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -10,6 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.UserHandle
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -40,6 +44,7 @@ import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.ui.theme.SidebarTheme
 import com.libremobileos.sidebar.utils.BubbleHelper
 import com.libremobileos.sidebar.utils.Logger
+import com.libremobileos.sidebar.utils.SidebarSplitHelper
 import kotlin.math.roundToInt
 
 /**
@@ -64,7 +69,12 @@ class SidebarView(
     private var isRemoved = false
     private var isDetached = false
     private var open by mutableStateOf(true)
+    private var isDraggingForSplit by mutableStateOf(false)
+    private var isFullscreenDrag = false
+    private var activeDragApp: AppInfo? = null
+    private var activeDropPosition = SidebarSplitHelper.SPLIT_POSITION_UNDEFINED
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val splitDragOverlay = SidebarSplitDragOverlay(context, windowManager)
     private val layoutParams = LayoutParams()
     private val logger = Logger(TAG)
     private val handler = Handler(Looper.getMainLooper())
@@ -79,6 +89,7 @@ class SidebarView(
         private const val TAG = "SidebarView"
         private const val PILL_HANDOVER_MS = 50L
         private const val DETACH_TIMEOUT_MS = 700L
+        private const val SPLIT_CANCEL_EDGE_DP = 40f
     }
 
     init {
@@ -106,6 +117,7 @@ class SidebarView(
                     SidebarComposeView(
                         viewModel = viewModel,
                         open = open,
+                        isDraggingForSplit = isDraggingForSplit,
                         pillBounds = ::getPillBoundsInWindow,
                         pillColor = Color(context.getColor(R.color.sideline_pill))
                             .copy(alpha = sharedPrefs.getFloat(SidebarService.SLIDER_TRANSPARENCY, 1f)),
@@ -116,6 +128,9 @@ class SidebarView(
                         },
                         launchApp = { launchApp(it) },
                         launchAppInFreeform = { launchAppInFreeform(it) },
+                        onSplitDragStart = ::startSplitDrag,
+                        onSplitDragMove = ::updateSplitDrag,
+                        onSplitDragEnd = ::finishSplitDrag,
                         closeSidebar = { removeView() },
                         modifier = Modifier
                             .fillMaxHeight()
@@ -135,6 +150,23 @@ class SidebarView(
             removeView()
         } else {
             launchAppInFreeform(appInfo)
+        }
+    }
+
+    private fun launchAppFullscreen(appInfo: AppInfo) {
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            component = ComponentName(appInfo.packageName, appInfo.activityName)
+            setPackage(appInfo.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        }
+        val options = ActivityOptions.makeBasic().apply {
+            launchWindowingMode = WindowConfiguration.WINDOWING_MODE_FULLSCREEN
+        }
+        runCatching {
+            context.startActivityAsUser(intent, options.toBundle(), UserHandle.of(appInfo.userId))
+        }.onFailure { e ->
+            logger.e("Failed to launch ${appInfo.packageName} fullscreen", e)
         }
     }
 
@@ -168,7 +200,7 @@ class SidebarView(
         isShowing = true
 
         composeView.setOnTouchListener { _, event ->
-            if (event.actionMasked == MotionEvent.ACTION_UP) removeView()
+            if (event.actionMasked == MotionEvent.ACTION_UP && !isDraggingForSplit) removeView()
             true
         }
 
@@ -208,12 +240,104 @@ class SidebarView(
     private fun detachView() {
         if (isDetached) return
         isDetached = true
+        if (isDraggingForSplit) {
+            val wasFullscreen = isFullscreenDrag
+            isDraggingForSplit = false
+            isFullscreenDrag = false
+            activeDragApp = null
+            activeDropPosition = SidebarSplitHelper.SPLIT_POSITION_UNDEFINED
+            if (!wasFullscreen) {
+                SidebarSplitHelper.cancelDragPreview()
+            }
+        }
+        splitDragOverlay.destroyImmediate()
         if (composeView.parent != null) {
             runCatching { windowManager.removeViewImmediate(composeView) }
                 .onFailure { logger.e("wm.removeViewImmediate failed", it) }
         }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         callback.onRemove()
+    }
+
+    private fun startSplitDrag(appInfo: AppInfo, rawX: Float, rawY: Float): Boolean {
+        if (isRemoved || isDraggingForSplit) return false
+        val splitPreviewReady = SidebarSplitHelper.beginDragPreview(context)
+        val initialPos = resolveDropPosition(rawX, rawY)
+        activeDragApp = appInfo
+        activeDropPosition = initialPos
+        isFullscreenDrag = !splitPreviewReady
+        isDraggingForSplit = true
+        splitDragOverlay.show(appInfo, rawX, rawY, initialPos, fullscreenOnly = isFullscreenDrag)
+        if (!isFullscreenDrag) {
+            SidebarSplitHelper.updateDragTarget(initialPos)
+        }
+        composeView.performHapticFeedback(HapticFeedbackConstants.GESTURE_START)
+        return true
+    }
+
+    private fun updateSplitDrag(rawX: Float, rawY: Float) {
+        if (!isDraggingForSplit) return
+        val newPos = resolveDropPosition(rawX, rawY)
+        if (newPos != activeDropPosition) {
+            activeDropPosition = newPos
+            if (!isFullscreenDrag) {
+                SidebarSplitHelper.updateDragTarget(newPos)
+                composeView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+        }
+        splitDragOverlay.updatePointer(rawX, rawY, newPos)
+    }
+
+    private fun finishSplitDrag(commit: Boolean) {
+        if (!isDraggingForSplit) return
+        val app = activeDragApp
+        val pos = activeDropPosition
+        val fullscreen = isFullscreenDrag
+        isDraggingForSplit = false
+        isFullscreenDrag = false
+        activeDragApp = null
+        activeDropPosition = SidebarSplitHelper.SPLIT_POSITION_UNDEFINED
+
+        if (commit && app != null && pos != SidebarSplitHelper.SPLIT_POSITION_UNDEFINED) {
+            composeView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+            if (fullscreen) {
+                splitDragOverlay.dismissWithCancel()
+                launchAppFullscreen(app)
+            } else {
+                splitDragOverlay.dismissWithCommit(pos)
+                SidebarSplitHelper.commitDrop(context, app, pos)
+            }
+            removeView()
+        } else {
+            splitDragOverlay.dismissWithCancel()
+            if (!fullscreen) {
+                SidebarSplitHelper.cancelDragPreview()
+            }
+        }
+    }
+
+    private fun resolveDropPosition(rawX: Float, rawY: Float): Int {
+        val bounds = windowManager.currentWindowMetrics.bounds
+        val width = bounds.width().toFloat()
+        val height = bounds.height().toFloat()
+        val cancelEdgePx = SPLIT_CANCEL_EDGE_DP * context.resources.displayMetrics.density
+        val onRight = sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1) == 1
+        if ((onRight && rawX >= width - cancelEdgePx) || (!onRight && rawX <= cancelEdgePx)) {
+            return SidebarSplitHelper.SPLIT_POSITION_UNDEFINED
+        }
+        return if (height >= width) {
+            if (rawY < height * 0.5f) {
+                SidebarSplitHelper.SPLIT_POSITION_TOP_OR_LEFT
+            } else {
+                SidebarSplitHelper.SPLIT_POSITION_BOTTOM_OR_RIGHT
+            }
+        } else {
+            if (rawX < width * 0.5f) {
+                SidebarSplitHelper.SPLIT_POSITION_TOP_OR_LEFT
+            } else {
+                SidebarSplitHelper.SPLIT_POSITION_BOTTOM_OR_RIGHT
+            }
+        }
     }
 
     fun updateSidebarPosition() {
